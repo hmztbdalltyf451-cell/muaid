@@ -113,6 +113,49 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
 
+      - name: Force Android plugins to compile with API 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "${ANDROID_HOME:-${ANDROID_SDK_ROOT}}/cmdline-tools" -name sdkmanager -type f | head -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-36"
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import os, re
+          roots = [Path('android'), Path(os.environ.get('PUB_CACHE', str(Path.home() / '.pub-cache')))]
+          patterns = [
+              (r'compileSdkVersion\s+34\b', 'compileSdkVersion 36'),
+              (r'compileSdk\s*=\s*34\b', 'compileSdk = 36'),
+              (r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36'),
+              (r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36'),
+          ]
+          changed = []
+          for root in roots:
+              if not root.exists():
+                  continue
+              for path in root.rglob('*'):
+                  if path.is_file() and path.name in ('build.gradle', 'build.gradle.kts'):
+                      try:
+                          original = path.read_text(encoding='utf-8')
+                      except (UnicodeDecodeError, OSError):
+                          continue
+                      updated = original
+                      for pattern, replacement in patterns:
+                          updated = re.sub(pattern, replacement, updated)
+                      if updated != original:
+                          path.write_text(updated, encoding='utf-8')
+                          changed.append(str(path))
+          print('Gradle files updated to compileSdk 36:')
+          print('\n'.join(changed) if changed else 'No plugin declarations needed changes')
+          PYCODE
+          echo '--- Effective compileSdk declarations ---'
+          grep -RInE 'compileSdk(Version)?' android "$HOME/.pub-cache/hosted" --include='build.gradle' --include='build.gradle.kts' | head -80 || true
+
       - name: Validate Dart source
         run: dart analyze --fatal-infos
 
