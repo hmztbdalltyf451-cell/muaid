@@ -68,6 +68,34 @@ jobs:
       - name: Generate Android platform files
         run: flutter create --platforms=android --project-name muaid .
 
+      - name: Set Android compile SDK to API 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import re
+          candidates = [Path('android/app/build.gradle.kts'), Path('android/app/build.gradle')]
+          target = next((p for p in candidates if p.exists()), None)
+          if target is None:
+              raise SystemExit('Android app Gradle file was not generated.')
+          source = target.read_text(encoding='utf-8')
+          patterns = [
+              (r'compileSdk\s*=\s*flutter\.compileSdkVersion', 'compileSdk = 36'),
+              (r'compileSdkVersion\s+flutter\.compileSdkVersion', 'compileSdkVersion 36'),
+          ]
+          updated = source
+          for pattern, replacement in patterns:
+              updated, count = re.subn(pattern, replacement, updated)
+              if count:
+                  break
+          if updated == source and not re.search(r'compileSdk\s*=\s*36|compileSdkVersion\s+36', source):
+              raise SystemExit('Could not identify compileSdk declaration in ' + str(target))
+          target.write_text(updated, encoding='utf-8')
+          print(f'Updated {target} to compileSdk 36')
+          PYCODE
+          grep -nE 'compileSdk(Version)?' android/app/build.gradle*
+
       - name: Install analyzer dependencies
         run: flutter pub add --dev flutter_lints
 
