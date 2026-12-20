@@ -46,6 +46,25 @@ jobs:
           test -f pubspec.yaml
           test -f lib/main.dart
 
+      - name: Fix calculator navigation before build
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p = Path('lib/main.dart')
+          s = p.read_text(encoding='utf-8')
+          if 'final GlobalKey<NavigatorState> appNavigatorKey' not in s:
+              s = s.replace("void main() => runApp(const AlesiApp());", "final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();\n\nvoid main() => runApp(const AlesiApp());")
+          if 'navigatorKey: appNavigatorKey' not in s:
+              s = s.replace('  @override\n  Widget build(BuildContext context) => MaterialApp(\n', '  @override\n  Widget build(BuildContext context) => MaterialApp(\n    navigatorKey: appNavigatorKey,\n')
+          s = s.replace('Navigator.of(context).pushReplacement(', 'appNavigatorKey.currentState!.pushReplacement(')
+          if 'appNavigatorKey.currentState!.pushReplacement(' not in s:
+              raise SystemExit('Navigation patch did not apply; source layout differs.')
+          p.write_text(s, encoding='utf-8')
+          PYCODE
+          grep -n "appNavigatorKey" lib/main.dart
+
       - name: Generate Android platform files
         run: flutter create --platforms=android --project-name muaid .
 
