@@ -1,0 +1,57 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'app_bundle.zip'
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Extract Flutter project
+        run: |
+          test -f app_bundle.zip
+          unzip -oq app_bundle.zip -d .
+          test -f pubspec.yaml
+          test -f lib/main.dart
+
+      - name: Generate Android platform files
+        run: flutter create --platforms=android --project-name alesi_chat .
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Validate Dart source
+        run: dart analyze --fatal-infos
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: alesi-chat-release
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
