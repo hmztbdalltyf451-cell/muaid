@@ -10,10 +10,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: muaid-android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,6 +33,9 @@ jobs:
         with:
           channel: stable
           cache: true
+
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Extract Flutter project
         shell: bash
@@ -62,8 +69,67 @@ jobs:
       - name: Validate Dart source
         run: dart analyze --fatal-infos
 
-      - name: Build release APK
-        run: flutter build apk --release
+      - name: Configure Maven mirrors for Gradle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/maven-mirrors.gradle" <<'GRADLE'
+          allprojects {
+              buildscript {
+                  repositories {
+                      clear()
+                      maven { url = uri('https://maven.aliyun.com/repository/central') }
+                      maven { url = uri('https://repo.huaweicloud.com/repository/maven') }
+                      google()
+                      mavenCentral()
+                      maven { url = uri('https://plugins.gradle.org/m2/') }
+                  }
+              }
+              repositories {
+                  maven { url = uri('https://maven.aliyun.com/repository/central') }
+                  maven { url = uri('https://repo.huaweicloud.com/repository/maven') }
+                  google()
+                  mavenCentral()
+              }
+          }
+          settingsEvaluated { settings ->
+              settings.pluginManagement.repositories.clear()
+              settings.pluginManagement.repositories {
+                  maven { url = uri('https://maven.aliyun.com/repository/gradle-plugin') }
+                  maven { url = uri('https://maven.aliyun.com/repository/central') }
+                  maven { url = uri('https://repo.huaweicloud.com/repository/maven') }
+                  gradlePluginPortal()
+                  google()
+                  mavenCentral()
+              }
+              settings.dependencyResolutionManagement.repositories.clear()
+              settings.dependencyResolutionManagement.repositories {
+                  maven { url = uri('https://maven.aliyun.com/repository/central') }
+                  maven { url = uri('https://repo.huaweicloud.com/repository/maven') }
+                  google()
+                  mavenCentral()
+              }
+          }
+          GRADLE
+
+      - name: Build release APK with network retries
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4; do
+            echo "Gradle build attempt ${attempt}/4"
+            if flutter build apk --release; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              delay=$((attempt * 30))
+              echo "Build failed; waiting ${delay}s before retry..."
+              sleep "$delay"
+            fi
+          done
+          echo "Gradle build failed after 4 attempts."
+          exit 1
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
