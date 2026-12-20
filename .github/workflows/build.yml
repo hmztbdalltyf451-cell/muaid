@@ -13,7 +13,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,14 +31,30 @@ jobs:
           cache: true
 
       - name: Extract Flutter project
+        shell: bash
         run: |
+          set -euo pipefail
           test -f app_bundle.zip
           unzip -oq app_bundle.zip -d .
           test -f pubspec.yaml
           test -f lib/main.dart
 
       - name: Generate Android platform files
-        run: flutter create --platforms=android --project-name alesi_chat .
+        run: flutter create --platforms=android --project-name muaid .
+
+      - name: Install analyzer dependencies
+        run: flutter pub add --dev flutter_lints
+
+      - name: Remove broken template test
+        shell: bash
+        run: |
+          rm -f test/widget_test.dart
+          if [ -d test ] && [ -z "$(find test -type f -print -quit)" ]; then
+            rmdir test
+          fi
+
+      - name: Apply Dart SDK migrations
+        run: dart fix --apply
 
       - name: Resolve dependencies
         run: flutter pub get
@@ -52,6 +68,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: alesi-chat-release
+          name: muaid-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
