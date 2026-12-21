@@ -49,6 +49,12 @@ jobs:
           cp -r "$(dirname "$P")"/. app/
           ls -la app
 
+      - name: Fix known source issues
+        run: |
+          set -e
+          sed -i "s#import 'package:latlong2/latlong.dart';#import 'package:latlong2/latlong.dart' show LatLng, Distance, LengthUnit;#" app/lib/screens/*.dart
+          grep -rn "latlong2" app/lib || true
+
       - name: Prepare audio asset
         run: |
           set -e
