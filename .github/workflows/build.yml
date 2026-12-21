@@ -11,8 +11,16 @@ permissions:
 env:
   # ضع رابط قاعدة بيانات Firebase Realtime Database هنا (بدون / في النهاية)
   DB_URL: "https://YOUR-PROJECT-default-rtdb.firebaseio.com"
-  # Storage غير مستخدم حالياً (الوسائط تُخزَّن في قاعدة البيانات). اتركه كما هو.
+  # Firebase Storage غير مستخدم. اتركه كما هو.
   STORAGE_BUCKET: "YOUR-PROJECT.firebasestorage.app"
+  # تخزين الصور والفيديو والملفات الكبيرة (Supabase). اتركها كما هي حتى نضبطها.
+  SUPABASE_URL: "https://YOUR-PROJECT.supabase.co"
+  SUPABASE_KEY: ""
+  SUPABASE_BUCKET: "media"
+  # اختياري: خادم TURN خاص بك لتحسين المكالمات (اتركها فارغة الآن)
+  TURN_URL: ""
+  TURN_USER: ""
+  TURN_PASS: ""
 
 jobs:
   build:
@@ -95,6 +103,16 @@ jobs:
               '<uses-permission android:name="android.permission.RECORD_AUDIO"/>',
               '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>',
               '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>',
+              '<uses-permission android:name="android.permission.CAMERA"/>',
+              '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>',
+              '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>',
+              '<uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>',
+              '<uses-permission android:name="android.permission.WAKE_LOCK"/>',
+              '<uses-permission android:name="android.permission.VIBRATE"/>',
+              '<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>',
+              '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>',
+              '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>',
+              '<uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>',
               '<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>',
               '<uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>',
               '<uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>',
@@ -105,6 +123,13 @@ jobs:
               if name not in s:
                   s = s.replace('<application', pm + '\n    <application', 1)
           s = re.sub(r'android:label="[^"]*"', 'android:label="الآلة الحاسبة"', s, count=1)
+          if 'xmlns:tools' not in s:
+              s = s.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
+          if 'flutter_background_service.BackgroundService' not in s:
+              svc = ('<service android:name="id.flutter.flutter_background_service.BackgroundService" '
+                     'android:foregroundServiceType="dataSync" android:exported="true" '
+                     'tools:replace="android:foregroundServiceType" />')
+              s = s.replace('</application>', svc + '\n    </application>', 1)
           open(p, 'w', encoding='utf-8').write(s)
           print(s)
           import os
@@ -112,6 +137,12 @@ jobs:
               if os.path.exists(g):
                   t = open(g, encoding='utf-8').read()
                   t2 = re.sub(r'(minSdk(?:Version)?\s*=?\s*)flutter\.minSdkVersion', r'\g<1>24', t)
+                  if g.endswith('.kts'):
+                      t2 = re.sub(r'(compileOptions\s*\{)', r'\1\n        isCoreLibraryDesugaringEnabled = true', t2, count=1)
+                      t2 += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+                  else:
+                      t2 = re.sub(r'(compileOptions\s*\{)', r'\1\n        coreLibraryDesugaringEnabled true', t2, count=1)
+                      t2 += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
                   open(g, 'w', encoding='utf-8').write(t2)
                   print(g, 'minSdk patched:', t != t2)
           PY
@@ -137,7 +168,7 @@ jobs:
 
       - name: Build release APK
         working-directory: app
-        run: flutter build apk --release --no-tree-shake-icons --dart-define=DB_URL="$DB_URL" --dart-define=STORAGE_BUCKET="$STORAGE_BUCKET"
+        run: flutter build apk --release --no-tree-shake-icons --dart-define=DB_URL="$DB_URL" --dart-define=STORAGE_BUCKET="$STORAGE_BUCKET" --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_KEY="$SUPABASE_KEY" --dart-define=SUPABASE_BUCKET="$SUPABASE_BUCKET" --dart-define=TURN_URL="$TURN_URL" --dart-define=TURN_USER="$TURN_USER" --dart-define=TURN_PASS="$TURN_PASS"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
