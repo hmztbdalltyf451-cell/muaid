@@ -11,7 +11,7 @@ permissions:
 env:
   # ضع رابط قاعدة بيانات Firebase Realtime Database هنا (بدون / في النهاية)
   DB_URL: "https://YOUR-PROJECT-default-rtdb.firebaseio.com"
-  # اسم مخزن Firebase Storage (بدون gs://) مثال: myproject.firebasestorage.app
+  # Storage غير مستخدم حالياً (الوسائط تُخزَّن في قاعدة البيانات). اتركه كما هو.
   STORAGE_BUCKET: "YOUR-PROJECT.firebasestorage.app"
 
 jobs:
@@ -81,6 +81,8 @@ jobs:
           perms = [
               '<uses-permission android:name="android.permission.INTERNET"/>',
               '<uses-permission android:name="android.permission.RECORD_AUDIO"/>',
+              '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>',
+              '<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>',
               '<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>',
               '<uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>',
               '<uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>',
