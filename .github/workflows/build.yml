@@ -61,13 +61,17 @@ jobs:
         run: |
           set -e
           mkdir -p app/assets
-          if [ -f fkyo.mp3 ]; then
+          if [ -s app/assets/fkyo.mp3 ]; then
+            echo "fkyo.mp3 found inside project.zip"
+          elif [ -f fkyo.mp3 ]; then
             cp fkyo.mp3 app/assets/fkyo.mp3
             echo "fkyo.mp3 copied from repo root"
           else
-            echo "fkyo.mp3 not found in repo root, using empty placeholder"
+            echo "fkyo.mp3 missing, using empty placeholder"
             : > app/assets/fkyo.mp3
           fi
+          mkdir -p app/assets/sfx app/assets/ui app/assets/fonts
+          ls -la app/assets app/assets/sfx app/assets/ui app/assets/fonts
 
       - name: Generate Android platform files
         run: |
