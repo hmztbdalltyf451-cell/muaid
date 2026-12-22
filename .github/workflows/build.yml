@@ -10,13 +10,17 @@ permissions:
 
 env:
   # ضع رابط قاعدة بيانات Firebase Realtime Database هنا (بدون / في النهاية)
-  DB_URL: "https://YOUR-PROJECT-default-rtdb.firebaseio.com"
-  # Firebase Storage غير مستخدم. اتركه كما هو.
-  STORAGE_BUCKET: "YOUR-PROJECT.firebasestorage.app"
+  DB_URL: "https://slaw-3a991-default-rtdb.europe-west1.firebasedatabase.app"
+  # Firebase Storage يحتاج خطة مدفوعة، لذلك تُرك فارغاً
+  STORAGE_BUCKET: ""
   # تخزين الصور والفيديو والملفات الكبيرة (Supabase). اتركها كما هي حتى نضبطها.
   SUPABASE_URL: "https://YOUR-PROJECT.supabase.co"
   SUPABASE_KEY: ""
   SUPABASE_BUCKET: "media"
+  # Backblaze B2 (10 جيجا مجاناً): اسم الباكت ثم | ثم معرّفه إن لزم
+  B2_KEY_ID: ""
+  B2_APP_KEY: ""
+  B2_BUCKET: ""
   # اختياري: خادم TURN خاص بك لتحسين المكالمات (اتركها فارغة الآن)
   TURN_URL: ""
   TURN_USER: ""
@@ -123,6 +127,24 @@ jobs:
               if name not in s:
                   s = s.replace('<application', pm + '\n    <application', 1)
           s = re.sub(r'android:label="[^"]*"', 'android:label="الآلة الحاسبة"', s, count=1)
+          # ---- أيقونات بديلة (تغيير اسم وأيقونة التطبيق من الإعدادات) ----
+          s = re.sub(r'<intent-filter>\s*<action android:name="android.intent.action.MAIN"\s*/>\s*<category android:name="android.intent.category.LAUNCHER"\s*/>\s*</intent-filter>', '', s, count=1)
+          if 'Alias_calc' not in s:
+              aliases = [('calc', 'الآلة الحاسبة', 'ic_launcher', 'true'), ('notes', 'ملاحظات', 'ic_notes', 'false'),
+                         ('clock', 'الساعة', 'ic_clock', 'false'), ('weather', 'الطقس', 'ic_weather', 'false'),
+                         ('files', 'الملفات', 'ic_files', 'false'), ('calendar', 'التقويم', 'ic_calendar', 'false')]
+              blk = ''
+              for k, lab, ic, en in aliases:
+                  blk += ('<activity-alias android:name="com.calc.secret.calc_app.Alias_%s" android:targetActivity=".MainActivity" '
+                          'android:exported="true" android:enabled="%s" android:icon="@mipmap/%s" android:label="%s">'
+                          '<intent-filter><action android:name="android.intent.action.MAIN"/>'
+                          '<category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>\n    ') % (k, en, ic, lab)
+              s = s.replace('</application>', blk + '</application>', 1)
+          import glob
+          for kt in glob.glob('android/app/src/main/kotlin/**/MainActivity.kt', recursive=True):
+              pkg = re.search(r'^package\s+([\w.]+)', open(kt, encoding='utf-8').read(), re.M).group(1)
+              open(kt, 'w', encoding='utf-8').write(open('signing/MainActivity.kt.tpl', encoding='utf-8').read().replace('__PKG__', pkg))
+              print('MainActivity patched', pkg)
           if 'xmlns:tools' not in s:
               s = s.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
           if 'flutter_background_service.BackgroundService' not in s:
@@ -137,6 +159,14 @@ jobs:
               if os.path.exists(g):
                   t = open(g, encoding='utf-8').read()
                   t2 = re.sub(r'(minSdk(?:Version)?\s*=?\s*)flutter\.minSdkVersion', r'\g<1>24', t)
+                  if os.path.exists('keystore.p12') or True:
+                      pass
+                  if g.endswith('.kts'):
+                      t2 = t2.replace('signingConfigs.getByName("debug")', 'signingConfigs.getByName("release")')
+                      t2 = re.sub(r'(\n\s*)buildTypes\s*\{', r'\1signingConfigs {\1    create("release") {\1        storeFile = file("keystore.p12")\1        storePassword = "calcpass123"\1        keyAlias = "calc"\1        keyPassword = "calcpass123"\1        storeType = "pkcs12"\1    }\1}\1buildTypes {', t2, count=1)
+                  else:
+                      t2 = t2.replace('signingConfigs.debug', 'signingConfigs.release')
+                      t2 = re.sub(r'(\n\s*)buildTypes\s*\{', r"\1signingConfigs {\1    release {\1        storeFile file('keystore.p12')\1        storePassword 'calcpass123'\1        keyAlias 'calc'\1        keyPassword 'calcpass123'\1        storeType 'pkcs12'\1    }\1}\1buildTypes {", t2, count=1)
                   if g.endswith('.kts'):
                       t2 = re.sub(r'(compileOptions\s*\{)', r'\1\n        isCoreLibraryDesugaringEnabled = true', t2, count=1)
                       t2 += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
@@ -146,6 +176,8 @@ jobs:
                   open(g, 'w', encoding='utf-8').write(t2)
                   print(g, 'minSdk patched:', t != t2)
           PY
+          cp signing/calc.p12 android/app/keystore.p12
+          ls -la android/app/keystore.p12
           if [ -d android_res ]; then
             rm -rf android/app/src/main/res/mipmap-anydpi* || true
             cp -r android_res/. android/app/src/main/res/
@@ -168,7 +200,7 @@ jobs:
 
       - name: Build release APK
         working-directory: app
-        run: flutter build apk --release --no-tree-shake-icons --dart-define=DB_URL="$DB_URL" --dart-define=STORAGE_BUCKET="$STORAGE_BUCKET" --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_KEY="$SUPABASE_KEY" --dart-define=SUPABASE_BUCKET="$SUPABASE_BUCKET" --dart-define=TURN_URL="$TURN_URL" --dart-define=TURN_USER="$TURN_USER" --dart-define=TURN_PASS="$TURN_PASS"
+        run: flutter build apk --release --no-tree-shake-icons --dart-define=DB_URL="$DB_URL" --dart-define=STORAGE_BUCKET="$STORAGE_BUCKET" --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_KEY="$SUPABASE_KEY" --dart-define=SUPABASE_BUCKET="$SUPABASE_BUCKET" --dart-define=B2_KEY_ID="$B2_KEY_ID" --dart-define=B2_APP_KEY="$B2_APP_KEY" --dart-define=B2_BUCKET="$B2_BUCKET" --dart-define=TURN_URL="$TURN_URL" --dart-define=TURN_USER="$TURN_USER" --dart-define=TURN_PASS="$TURN_PASS"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
