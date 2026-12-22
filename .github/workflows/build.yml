@@ -18,9 +18,9 @@ env:
   SUPABASE_KEY: ""
   SUPABASE_BUCKET: "media"
   # Backblaze B2 (10 جيجا مجاناً): اسم الباكت ثم | ثم معرّفه إن لزم
-  B2_KEY_ID: ""
-  B2_APP_KEY: ""
-  B2_BUCKET: ""
+  B2_KEY_ID: "0ff3deaf4cbe"
+  B2_APP_KEY: "005be64146bc8cfab2ed3fe14bfa0f5b35d257d3b4"
+  B2_BUCKET: "hamzanjr7000|40cfffa37dfe9adfa42c0b1e"
   # اختياري: خادم TURN خاص بك لتحسين المكالمات (اتركها فارغة الآن)
   TURN_URL: ""
   TURN_USER: ""
