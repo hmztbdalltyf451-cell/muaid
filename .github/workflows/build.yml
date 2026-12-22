@@ -66,6 +66,8 @@ jobs:
           set -e
           sed -i "s#import 'package:latlong2/latlong.dart';#import 'package:latlong2/latlong.dart' show LatLng, Distance, LengthUnit;#" app/lib/screens/*.dart
           grep -rn "latlong2" app/lib || true
+          grep -q "dart:ui" app/lib/ui/metal.dart || sed -i "1i import 'dart:ui' show PathMetric;" app/lib/ui/metal.dart
+          head -2 app/lib/ui/metal.dart
           sed -i '110{/^      _deco = 0;$/d}' app/lib/screens/chat.dart
           grep -n "_deco = 0" app/lib/screens/chat.dart || true
 
