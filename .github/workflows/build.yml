@@ -121,6 +121,7 @@ jobs:
               '<uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>',
               '<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>',
               '<uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>',
+              '<uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>',
               '<uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>',
               '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>',
           ]
@@ -178,6 +179,9 @@ jobs:
                   open(g, 'w', encoding='utf-8').write(t2)
                   print(g, 'minSdk patched:', t != t2)
           PY
+          # قص الفيديو وتغيير الأيقونة يعتمدان على MainActivity المعدّل: أوقف البناء إن لم يدخل
+          grep -rq "calc/media" android/app/src/main/kotlin || { echo "::error::MainActivity was not patched"; exit 1; }
+
           cp signing/calc.p12 android/app/keystore.p12
           ls -la android/app/keystore.p12
           if [ -d android_res ]; then
@@ -217,7 +221,16 @@ jobs:
 
       - name: Build release APK
         working-directory: app
-        run: flutter build apk --release --no-tree-shake-icons --dart-define=DB_URL="$DB_URL" --dart-define=STORAGE_BUCKET="$STORAGE_BUCKET" --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_KEY="$SUPABASE_KEY" --dart-define=SUPABASE_BUCKET="$SUPABASE_BUCKET" --dart-define=B2_KEY_ID="$B2_KEY_ID" --dart-define=B2_APP_KEY="$B2_APP_KEY" --dart-define=B2_BUCKET="$B2_BUCKET" --dart-define=TURN_URL="$TURN_URL" --dart-define=TURN_USER="$TURN_USER" --dart-define=TURN_PASS="$TURN_PASS"
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build apk --release --no-tree-shake-icons --dart-define=DB_URL="$DB_URL" --dart-define=STORAGE_BUCKET="$STORAGE_BUCKET" --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_KEY="$SUPABASE_KEY" --dart-define=SUPABASE_BUCKET="$SUPABASE_BUCKET" --dart-define=B2_KEY_ID="$B2_KEY_ID" --dart-define=B2_APP_KEY="$B2_APP_KEY" --dart-define=B2_BUCKET="$B2_BUCKET" --dart-define=TURN_URL="$TURN_URL" --dart-define=TURN_USER="$TURN_USER" --dart-define=TURN_PASS="$TURN_PASS" 2>&1 | tee build.log
+
+      - name: Show errors only
+        if: failure()
+        run: |
+          echo "========== ERRORS =========="
+          grep -nE "Error:|^e: |error:|What went wrong" -A3 app/build.log | head -n 60 || echo "no build log"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
