@@ -195,6 +195,21 @@ jobs:
             }
           }
           GRADLE
+          cat > ~/.gradle/init.d/compilesdk.gradle <<'GRADLE'
+          allprojects {
+            afterEvaluate { p ->
+              if (p.hasProperty("android")) {
+                try {
+                  def cs = p.android.compileSdkVersion
+                  def n = cs == null ? "" : cs.toString().replaceAll("[^0-9]", "")
+                  if (n != "" && n.length() <= 2 && n.toInteger() < 35) {
+                    p.android.compileSdkVersion 35
+                  }
+                } catch (Throwable e) { }
+              }
+            }
+          }
+          GRADLE
 
       - name: Get packages
         working-directory: app
